@@ -1,0 +1,189 @@
+---
+title: "FTL v0.4.0: Linux container images, disk I/O, SMP, and 64-bit Arm"
+date: 2026-12-26
+lang: en
+---
+
+[FTL operating system](https://ftl-os.org) v0.4.0 is released. This release brings:
+
+- **Linux container images**: The kernel can use Linux container images as the root filesystem.
+- **Disk I/O**: The kernel supports block device I/O.
+- **SMP**: The kernel supports multi-processor systems.
+- **64-bit Arm**: FTL now supports AArch64 (64-bit Arm) on hardware-accelerated QEMU.
+
+- **End-to-end testing in TypeScript**: You can now test the operating system in TypeScript.
+
+You can try FTL locally with QEMU:
+
+```
+git clone https://github.com/nuta/ftl.git && cd ftl
+./run.sh
+```
+
+Or you can play with FTL in your web browser, thanks to [unkernel](https://ftl-on-unkernel.vercel.app)!
+
+<script type="module" src="https://ftl-on-unkernel.vercel.app/boot2ftl.js"></script>
+<boot-ftl run="/bin/sh"></boot-ftl>
+
+## Linux container images
+
+You can now run Linux container images with `IMAGE=<name> ./run.sh`:
+
+```ansi
+$ [1;34m==>[0m [1mResolving library/hello-world:latest[0m
+    Fetching latest manifest [2m(2.323s)[0m
+    Fetching linux/amd64 manifest [2m(358ms)[0m
+[1;34m==>[0m [1mFetching 1 layers[0m
+    [2m[1/1][0m [1mDownloading[0m [2m(0.0 MB in 870ms)[0m
+[32m==>[0m [1mDownloaded to: /Users/seiya/dev/ftl/build/container-image[0m
+
+Starting qemu-system-x86_64 (software emulated)
+
+[kernel    ] Booting FTL...
+[kernel    ] kernel is ready (42.23 ms)
+[ftl_netmux] DHCP configured: address 10.0.2.15, gateway 10.0.2.2, netmask 255.255.255.0
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+...
+```
+
+In this release, we've implemented lots of Linux compatibility improvements, and more Linux software now works on FTL, such as [Bun](https://bun.com/):
+
+```ansi
+$ IMAGE=oven/bun:alpine ./run.sh "/usr/local/bin/bun repl"
+...
+
+Welcome to Bun v1.5.0
+Type [36m.copy [code][0m to copy to clipboard. [36m.help[0m for more info.
+
+[J[2m❯[0m process.versions.bun
+[0m[32m"1.5.0"[0m
+```
+
+Under the hood, the build system downloads and unpacks the image into a read-only filesystem called image FS, QEMU attaches the filesystem as a virtio-blk device, and the FTL kernel exposes it as a block device object.
+
+If you find any issues, please report them to the [issue tracker](https://github.com/nuta/ftl/issues)!
+
+## Disk I/O
+
+The userspace OS can now read from and write to disk devices:
+
+```rs
+// Read from and write to a disk, asynchronously.
+blk_read(blk, block, vmo, offset, len, cookie)
+blk_write(blk, block, vmo, offset, len, cookie)
+
+// Tell the kernel to notify the poll when the
+// operation is complete.
+blk_subscribe(blk, poll) -> (cookie, result)
+
+// Share the block device, with a separate
+// completion queue.
+blk_share(blk, rights) -> blk
+
+// Get the disk geometry.
+blk_info(blk) -> (num_blocks, block_size)
+```
+
+Read and write operations are asynchronous. In coming releases, we plan to add support for thin provisioning for ephemeral storage shared between multiple containers.
+
+## SMP
+
+Multi-processor support has been merged. Add `SMP=<number>` to try it on QEMU:
+
+```ansi
+$ SMP=8 ./run.sh
+...
+[kernel    ] Booting FTL...
+[kernel    ] I/O APIC base: 0x00000000fec00000
+[kernel    ] RAM: 0x0000000000000000 - 0x0000000000008000 (32 KiB)
+[kernel    ] RAM: 0x0000000000009000 - 0x000000000009fc00 (603 KiB)
+[kernel    ] RAM: 0x0000000000260310 - 0x000000000ef18000 (236 MiB)
+[kernel    ] RAM: 0x000000000ffffce8 - 0x0000000010000000 (792 B)
+...[1m
+[kernel    ] CPU 5 is online
+[kernel    ] CPU 1 is online
+[kernel    ] CPU 4 is online
+[kernel    ] CPU 7 is online
+[kernel    ] CPU 2 is online
+[kernel    ] CPU 6 is online
+[kernel    ] CPU 3 is online
+[0m
+Welcome to FTL (system/linux)
+```
+
+## 64-bit Arm
+
+In addition to x86-64, FTL now supports 64-bit Arm. Specify `ARCH=arm64` to try it on QEMU:
+
+```ansi
+$ ARCH=arm64 ./run.sh
+
+Starting qemu-system-aarch64 (hardware accelerated)
+
+[kernel    ] Booting FTL...
+[kernel    ] kernel is ready (0.73 ms)
+[ftl_netmux] DHCP configured: address 10.0.2.15, gateway 10.0.2.2, netmask 255.255.255.0
+
+Welcome to FTL (system/linux)
+```
+
+Did you notice that the kernel booted in 0.73 ms? With hardware-accelerated QEMU on Apple M6, **the FTL kernel boots in under 1 millisecond**!
+
+## End-to-end testing in TypeScript
+
+You can now test the operating system with a Jest/Vitest-like framework in TypeScript:
+
+```ts
+test("Hello World", async () => {
+    using vm = await boot({ init: "/usr/bin/easybox echo howdy" });
+    await vm.waitForLog("howdy\r\n");
+});
+```
+
+The test runner is [Bun](https://bun.com/docs/test), and you can use its built-in features such as the Redis client:
+
+```ts
+import { RedisClient } from "bun";
+
+test("Redis works", async () => {
+    disk = await buildImageDisk("redis:alpine");
+    const hostPort = getAvailablePort();
+    using vm = await boot({
+        disk,
+        hostPort,
+        guestPort: 6379,
+        memory: 256,
+        init: "/usr/local/bin/redis-server --protected-mode no",
+    });
+
+    await vm.waitForLog("Ready to accept connections");
+
+    const client = new RedisClient(`redis://127.0.0.1:${hostPort}`);
+    try {
+        await client.set("greeting", "Hello Redis");
+        expect(await client.get("greeting")).toBe("Hello Redis");
+    } finally {
+        client.close();
+    }
+});
+```
+
+## Other notable changes
+
+- The kernel is now tickless: lower idle power consumption.
+- drivers: Added virtio-blk and virtio-scsi drivers.
+- virtio: Fewer hardware interrupts for better performance.
+- Linux compatibility: UNIX domain sockets, file locks, `rename(2)`, `sendfile`, more `/proc` and `/sys` files.
+
+## What's next?
+
+In the January release, I aim to improve the production readiness of FTL:
+
+- **High-performance networking:** Redesign the system call interface for maximum performance. Make it zero-copy and more asynchronous, and bring FTL's performance up to par with Linux.
+- **Mature Linux compatibility:** Add missing features to run heavyweight applications such as Chromium.
+- **Ephemeral writable disk:** Provide a writable working directory for applications, similar to Kubernetes [local ephemeral storage](https://kubernetes.io/docs/concepts/storage/ephemeral-storage/) or `emptyDir`.
+
+With these features, FTL should be good enough for stateless workloads such as web servers. Stay tuned :)
