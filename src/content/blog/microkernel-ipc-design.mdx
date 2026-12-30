@@ -6,7 +6,7 @@ lang: en
 
 Inter-Process Communication (IPC) is a core part of microkernels, and it defines how OS services in the userspace work together.
 
-Over the past few weeks, I had a lot of fun simplifying the IPC design in [FTL operating system](https://github.com/nuta/ftl). While IPC is a simple memory copy operation between processes, you'll run into interesting problems to consider.
+Over the past few weeks, I had a lot of fun simplifying the IPC design in [Starina operating system](https://github.com/nuta/starina). While IPC is a simple memory copy operation between processes, you'll run into interesting problems to consider.
 
 ## IPC 101
 
@@ -149,9 +149,9 @@ open protocol File {
 
 Like gRPC, a compiler generates IPC stubs from the IDL file. The generated code is a wrapper around the message passing API, and it handles the serialization and deserialization of the message.
 
-## IPC design in FTL
+## IPC design in Starina
 
-You're finally ready to learn about FTL's IPC design!
+You're finally ready to learn about Starina's IPC design!
 
 I've talked a lot about synchronous IPC and how beautiful it is, but I took the hard road: asynchronous IPC for better performance. Here's how the send system call looks like:
 
@@ -166,11 +166,11 @@ void sys_channel_send(
 );
 ```
 
-A message in FTL consists of a memory buffer pointed to by `body`, two inlined arguments, and an optional handle to be moved to the destination process.
+A message in Starina consists of a memory buffer pointed to by `body`, two inlined arguments, and an optional handle to be moved to the destination process.
 
 ## No IDL, zero (de)serialization
 
-FTL does not use IDL. Instead, you'll use five predefined request types: `open`, `read`, `write`, `getattr`, and `setattr`. That's it.
+Starina does not use IDL. Instead, you'll use five predefined request types: `open`, `read`, `write`, `getattr`, and `setattr`. That's it.
 
 This is why `sys_channel_send` supports only two inlined arguments. As shown in the table below, message fields are mapped into system call arguments directly. Zero serialization cost!
 
@@ -187,13 +187,13 @@ This is why `sys_channel_send` supports only two inlined arguments. As shown in 
 | setattr   | attribute ID ||  data    | len |        | |
 | setattr reply | written len | | | |
 
-## FTL: A reinvention of Plan 9
+## Starina: A reinvention of Plan 9
 
-In FTL, you `open` a resource like a file / network socket, `read` and `write` its data, use `getattr` to read metadata, and `setattr` to perform an action like changing the file permission or even renaming it.
+In Starina, you `open` a resource like a file / network socket, `read` and `write` its data, use `getattr` to read metadata, and `setattr` to perform an action like changing the file permission or even renaming it.
 
-I arrived at this No-IDL design to eliminate abstraction layers as much as possible, and interestingly, it is an accidental reinvention of Plan 9! File-system-specific system calls such as `mkdir`, `readdir`, `rename`, and `chmod` are nicely abstracted into the file interface. For example, renaming a file in Plan 9 is done by [writing a file attribute](https://github.com/golang/go/blob/master/src/os/file_plan9.go#L426). Likewise, in FTL, it is done by `setattr`.
+I arrived at this No-IDL design to eliminate abstraction layers as much as possible, and interestingly, it is an accidental reinvention of Plan 9! File-system-specific system calls such as `mkdir`, `readdir`, `rename`, and `chmod` are nicely abstracted into the file interface. For example, renaming a file in Plan 9 is done by [writing a file attribute](https://github.com/golang/go/blob/master/src/os/file_plan9.go#L426). Likewise, in Starina, it is done by `setattr`.
 
-The difference from Plan 9 is that FTL is not particular about the *everything is a file* concept. For example, listening on a TCP socket in Plan 9 looks like this:
+The difference from Plan 9 is that Starina is not particular about the *everything is a file* concept. For example, listening on a TCP socket in Plan 9 looks like this:
 
 ```py
 # Open a control file and announce the port we're listening on.
@@ -212,7 +212,7 @@ while True:
     print("accepted a new connection!")
 ```
 
-In FTL, the `open`'s path can be arbitrary, not a file path:
+In Starina, the `open`'s path can be arbitrary, not a file path:
 
 ```py
 listen_ch = tcpip_ch.open("tcp:0.0.0.0:1234", MODE_LISTEN)
@@ -221,7 +221,7 @@ while True:
     print("accepted a new connection!")
 ```
 
-Notice that both Plan 9 and FTL do not use `socket`, `listen`, `bind`, and `accept` calls. They look much simpler and elegant, don't they?
+Notice that both Plan 9 and Starina do not use `socket`, `listen`, `bind`, and `accept` calls. They look much simpler and elegant, don't they?
 
 ## Pull, not Push
 
@@ -229,13 +229,13 @@ Message passing is a flexible mechanism and it can be used in various ways. One 
 
 If the TCP/IP server can't keep up with the incoming packets, the message queue will fill up, and the driver must handle that case. Backpressure is [a generic problem](https://nodejs.org/learn/modules/backpressuring-in-streams) in programming: you can wait for the queue to become writable and try pushing again—but implementing this correctly is painful.
 
-FTL solves backpressure by *pulling* data. Instead of the driver pushing packets to the TCP/IP server, the TCP/IP server sends a `read` request message to the driver, indicating that it's ready to receive a packet. The driver pops data from its internal buffer if any. Explicit backpressure handling is unnecessary.
+Starina solves backpressure by *pulling* data. Instead of the driver pushing packets to the TCP/IP server, the TCP/IP server sends a `read` request message to the driver, indicating that it's ready to receive a packet. The driver pops data from its internal buffer if any. Explicit backpressure handling is unnecessary.
 
 The message queue length is limited to the number of in-flight requests, not the volume of data the server holds. This is similar to Linux io_uring. It is also an asynchronous API and pull-based: you enqueue system calls explicitly, and the kernel replies with the result. The io_uring queue is limited to the number of in-flight system calls, not the amount of data transferred.
 
 ## Peek then Receive
 
-This is a somewhat unusual design that is not seen in other operating systems. Before receiving a message, you can peek everything except the body (the memory buffer). Here's an example of reading a file on FTL:
+This is a somewhat unusual design that is not seen in other operating systems. Before receiving a message, you can peek everything except the body (the memory buffer). Here's an example of reading a file on Starina:
 
 ```c
 ssize_t read_file(handle_t file_ch, off_t offset, uint8_t *buf, size_t len) {
@@ -255,14 +255,14 @@ ssize_t read_file(handle_t file_ch, off_t offset, uint8_t *buf, size_t len) {
 }
 ```
 
-This way, you can receive the message body straight into the desired buffer, without an extra memory copy. This is somewhat similar to HTTP request handling. You can identify what to do with HTTP method/path/headers, and consume the request body in the endpoint handler. In FTL, you can identify what to do with the message type, channel ID, and inlined arguments. Then, read the body into the desired buffer.
+This way, you can receive the message body straight into the desired buffer, without an extra memory copy. This is somewhat similar to HTTP request handling. You can identify what to do with HTTP method/path/headers, and consume the request body in the endpoint handler. In Starina, you can identify what to do with the message type, channel ID, and inlined arguments. Then, read the body into the desired buffer.
 
 Another advantage of this peek-then-receive pattern is that until you receive the message, it is kept in the kernel's message queue. If the server's internal buffer is full, keep the receive token to process it later. This naturally propagates backpressure to the client. You don't have to tell the kernel to stop accepting new messages.
 
-Furthermore, in real code you don't need to call `channel_peek`. FTL's event stream API, similar to Linux epoll, returns a message event with the peeked information to avoid the extra system-call overhead.
+Furthermore, in real code you don't need to call `channel_peek`. Starina's event stream API, similar to Linux epoll, returns a message event with the peeked information to avoid the extra system-call overhead.
 
 ## What's next?
 
 These design patterns also took a lot of time to design, and the key motivation was to make it easy to integrate with async Rust, especially achieving cancellation safety. I'm experimenting async Rust support nowadays, and plan to write a blog post about it once it's done.
 
-If you're interested in FTL's IPC design and how it works, check out the [Channel | FTL Documentation](https://ftl-docs.seiya.me/learn/channel).
+If you're interested in Starina's IPC design and how it works, check out the [Channel | Starina Documentation](https://starina-docs.seiya.me/learn/channel).
