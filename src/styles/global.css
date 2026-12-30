@@ -150,11 +150,11 @@ code:not(pre code) {
 }
 
 .mdx-content table {
-  @apply my-6 block overflow-x-auto min-w-full table-auto border-collapse border border-black/15 text-sm dark:border-white/15;
+  @apply my-6 w-full table-auto border-collapse text-sm;
 }
 
 .mdx-content th {
-  @apply border border-black/15 bg-gray-100 px-2 py-1.5 text-left text-xs font-semibold text-gray-800 dark:border-white/15 dark:bg-gray-800 dark:text-gray-200;
+  @apply border-b border-black/25 px-3 py-2 text-left font-semibold text-gray-900 dark:border-white/25 dark:text-gray-100;
 }
 
 .mdx-content th code,
@@ -163,5 +163,5 @@ code:not(pre code) {
 }
 
 .mdx-content td {
-  @apply border border-black/15 px-2 py-1.5 text-sm leading-snug text-gray-800 align-top dark:border-white/15 dark:text-gray-300;
+  @apply border-b border-black/10 px-3 py-2 text-sm leading-snug text-gray-800 align-top dark:border-white/10 dark:text-gray-300;
 }

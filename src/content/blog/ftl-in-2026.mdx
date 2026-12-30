@@ -1,0 +1,94 @@
+---
+title: "FTL operating system in 2026"
+date: 2026-12-31
+lang: en
+---
+
+This year, in 2026, I made a New Year's resolution to write an operating system for production. I've been writing hobby OSes, especially microkernel-based ones for years just for fun, and I wondered how hard it is to make one production-ready.
+
+The [FTL operating system](https://ftl-os.org) is my *"new OS for production"* project. In this post, we'll look into what works on FTL, and what I plan to ship in 2027.
+
+## Exokernel, not Microkernel
+
+The first design decision I made was to abandon [the microkernel I wrote](https://seiya.me/blog/new-microkernel-os-in-10-days) by hand in January. The microkernel is an elegant and practical design, and it can be very fast (see [LionsOS](https://arxiv.org/abs/2501.06234v2)).
+
+The problem was that I was spending most of my time rethinking the system architecture and [message passing with proper backpressure](https://seiya.me/blog/microkernel-ipc-design) over and over again, and couldn't make progress. I was trying to build something consistent with a minimal interface and realized I was doing the opposite of the worse-is-better philosophy.
+
+Months later, I ended up with another decades-old kernel design: Exokernel. In a microkernel-based OS, OS services are isolated into separate processes. In Exokernel, OS services are implemented as a userspace library (a so-called library OS), and the kernel provides low-level hardware multiplexing.
+
+The exokernel will be bigger than a microkernel because of the multiplexing (i.e. in-kernel device drivers), but it is still tiny. In fact, FTL's lightweight kernel is only 0.26 MB, which is 86% smaller than Google Fuchsia's kernel.
+
+The key advantage of Exokernel is its implementation simplicity. OS services are implemented as a single library, not multiple processes connected over IPC. Services can just use other services via function calls. You don't need to serialize messages, and can use data structures as complicated as you like, without memory copies.
+
+Exokernel is also great for security. In a microkernel-based OS, even if the kernel is secure, improper userspace OS server interfaces can screw things up ([example](https://ieeexplore.ieee.org/document/4725286)). In FTL, the OS is just a userspace library, so I have far fewer security concerns when adding features to it.
+
+## FTL: Exokernel with a hypervisor-like interface
+
+FTL operating system moves most of the traditional monolithic kernel features into a userspace OS library. System calls and exceptions (e.g. page faults) from applications are redirected to userspace (the library OS), and major OS services such as TCP/IP, file system, and Linux personality are implemented in the userspace library.
+
+This means you can benefit from some of the good parts of microkernels without sacrificing performance. You can extend the OS by modifying the library (no eBPF/kernel programming), get better security by providing minimal kernel interfaces, and get good performance by eliminating context switches between processes.
+
+FTL's system call design is heavily inspired by hypervisors. This is the main difference from the original exokernel design which exposes a low-level hardware interface to the library OS. By hiding the hardware details behind a high-level interface, FTL narrows the attack surface.
+
+To sum up, FTL's userspace can do much more than userspace in traditional monolithic kernels, while the lightweight kernel keeps it well isolated.
+
+## "Robust-enough" kernel device drivers
+
+The biggest drawback compared to the microkernel design is moving device drivers to the kernel. I expect they will eventually move to userspace, but they are in the kernel for simplicity for the time being.
+
+To make kernel device drivers reliable, FTL uses the power of Rust. For example, device drivers are:
+
+- Not allowed to use `liballoc`. Allocate the memory statically, or only once when initializing the driver.
+- Not allowed to use `panic!`, `unwrap`, and `expect`. Handle errors gracefully.
+
+This is much weaker than process-based isolation (microkernel), but it makes drivers robust enough, and it is easy to audit the driver implementation today thanks to LLMs.
+
+## What works on FTL
+
+This year, I've implemented the lightweight kernel, virtio device drivers, Linux compatibility layer, with support for both x86-64 and 64-bit Arm.
+
+Linux compatibility is good enough to run bash, nginx, memcached, Redis, Node.js, and Go, to name a few. And ... you can try FTL in your web browser thanks to [unkernel](https://ftl-on-unkernel.vercel.app/)!
+
+<script type="module" src="https://ftl-on-unkernel.vercel.app/boot2ftl.js"></script>
+<boot-ftl run="/bin/sh /etc/init.sh"></boot-ftl>
+
+## What doesn't work on FTL today
+
+Aside from minor unimplemented features such as [record locks](https://man7.org/linux/man-pages/man2/fcntl_locking.2.html), the userspace OS doesn't support a durable file system yet. There's no point in running database applications such as SQLite and MySQL on FTL (data will be lost!).
+
+Implementing a file system is one of Q1 goals. I might go with ext4, or design a new file system. It must be fun!
+
+## FTL will be fast
+
+The first thing I'm going to do in 2027 is to improve the performance. FTL is not well-optimized today, but upcoming optimizations will make it comparable to, or sometimes faster than, Linux (hardware-accelerated QEMU on Apple M6):
+
+| OS | Nginx (serving 1KB HTML file) |
+|--|---|
+| Linux | 156,500 RPS (requests/s) |
+| FTL today | 17,300 RPS (oh no) |
+| FTL (experimental) | **175,300 RPS** (wow!) |
+
+The experimental version includes unmerged features such as an I/O completion queue and system call rewriting. It outperforms Linux in system call-heavy workloads because system calls become function calls into the library OS. To be fair, Linux can benefit from similar techniques (see [gVisor's systrap](https://gvisor.dev/blog/2023/04/28/systrap-release/) and [Flux](https://dl.acm.org/doi/10.1145/3830418.3843881)). My takeaway from this quick benchmark is that FTL can keep up with Linux's performance while offering more flexibility in userspace.
+
+## LLMs for experiments, not for vibe-coding
+
+LLMs were the key enabler for FTL, but it wasn't about vibe-coding everything with "no mistakes".
+
+FTL is a totally different design from the original Linux, and a simple rewrite-with-LLM would be just worse clone of Linux for no benefit (Linux is extremely well-optimized). Moreover, I don't need to write tons of code anyway since I knew how to write a kernel and could reuse my code from 10 years ago anyway.
+
+What LLMs have changed for me is that debugging and experiments are now zero cost, and I can focus on designing and coding. LLMs work for me while I work at my full-time job, and at 9 PM, I can figure out what to implement next and start coding. Even though LLMs have gotten better this year, I still write code myself, especially when designing data structures. I'm finishing tasks ahead of the initial plan for the first time!
+
+Let me share two interesting examples where LLMs helped. The first example is how the Go runtime uses the thread stack. Back then, the OS library reused the application stack when handling system calls. It worked well for almost all Linux binaries ... except for Go. After debugging with LLM, it turned out Go uses a minimal stack when making system calls. As a result, the userspace OS overwrote memory beyond the stack, which led to memory corruption in Go applications.
+
+The second example is a bug fix for JIT compilers ([edad4130](https://github.com/nuta/ftl/commit/edad4130)). Due to a quirk of AArch64, a page fault was handled incorrectly, and it was causing a crash. 5 years ago, I would have had to spend 12 hours or more to identify the root cause.
+
+
+## FTL in 2027
+
+In 2027, I'd like to get FTL production-ready, as in:
+
+- Good Linux compatibility to run most applications.
+- Merge optimizations and provide performance on par with or better than Linux.
+- Make FTL more adoptable. Make it a drop-in replacement in Kubernetes, add AWS EC2 device drivers, and turn FTL into yet another Docker for Mac alternative.
+
+I'll continue posting updates on this blog. Wishing you a happy New Year.
