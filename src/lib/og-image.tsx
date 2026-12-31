@@ -4,7 +4,7 @@ import { Resvg } from "@resvg/resvg-js";
 const fontCache = new Map<string, Promise<ArrayBuffer>>();
 
 async function fetchGoogleFont(font: string, weight: number) {
-  const url = `https://fonts.googleapis.com/css2?family=${font.replace(" ", "+")}:wght@${weight}`;
+  const url = `https://fonts.googleapis.com/css2?family=${font.replaceAll(" ", "+")}:wght@${weight}`;
   const css = await (await fetch(url)).text();
   const resource = css.match(
     /src: url\((.+)\) format\('(opentype|truetype)'\)/,
@@ -34,9 +34,10 @@ export async function renderOgImage(
   title: string,
   slug: string,
 ): Promise<Buffer> {
-  const [montserratBold, montserratSemiBold] = await Promise.all([
+  const [montserratBold, montserratSemiBold, notoSansJpBold] = await Promise.all([
     loadGoogleFont("Montserrat", 800),
     loadGoogleFont("Montserrat", 600),
+    loadGoogleFont("Noto Sans JP", 800),
   ]);
 
   const svg = await satori(
@@ -106,6 +107,12 @@ export async function renderOgImage(
           data: montserratSemiBold,
           style: "normal",
           weight: 600,
+        },
+        {
+          name: "Noto Sans JP",
+          data: notoSansJpBold,
+          style: "normal",
+          weight: 800,
         },
       ],
     },

@@ -1,16 +1,15 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-source-sans), "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+}
+
 :root {
   color-scheme: light dark;
 }
 
 body {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    "Hiragino Sans",
-    sans-serif;
-  @apply text-gray-800 dark:bg-neutral-900 dark:text-neutral-200;
+  @apply font-sans text-gray-800 bg-[hsl(220_20%_99%)] dark:bg-[hsl(222_16%_13%)] dark:text-[hsl(220_15%_86%)];
 }
 
 h1,
@@ -19,7 +18,7 @@ h3,
 h4,
 h5,
 h6 {
-  @apply font-bold text-gray-800 dark:text-gray-200;
+  @apply font-bold text-gray-800 dark:text-[hsl(220_20%_93%)];
 }
 
 .gray-text {
@@ -28,10 +27,6 @@ h6 {
 
 a {
   @apply text-sky-600 dark:text-sky-400;
-}
-
-a:visited {
-  @apply text-fuchsia-600 dark:text-fuchsia-400;
 }
 
 a:hover {
@@ -53,8 +48,8 @@ code:not(pre code) {
 }
 
 .mdx-content {
-  font-size: 1.125rem;
-  line-height: 1.65;
+  font-size: 1.1875rem;
+  line-height: 1.7;
   overflow-wrap: break-word;
 }
 
@@ -65,7 +60,7 @@ code:not(pre code) {
 }
 
 .mdx-content h2 {
-  @apply font-sans text-3xl font-normal mt-12 mb-6 md:mt-20;
+  @apply font-sans text-[1.75rem] font-bold mt-12 mb-6 md:mt-14;
   line-height: 1.25;
 }
 
@@ -94,10 +89,6 @@ code:not(pre code) {
   @apply underline decoration-sky-600/40 dark:decoration-sky-400/40;
 }
 
-.mdx-content a:visited {
-  @apply decoration-fuchsia-600/40 dark:decoration-fuchsia-400/40;
-}
-
 .mdx-content a:hover {
   @apply decoration-sky-800 dark:decoration-sky-300;
 }
@@ -109,7 +100,7 @@ code:not(pre code) {
 
 .mdx-content pre {
   color-scheme: dark;
-  @apply my-6 px-4 py-4 font-mono rounded-lg overflow-x-auto bg-slate-900 text-slate-100 leading-5 border border-slate-700;
+  @apply my-6 px-4 py-4 font-mono rounded-lg overflow-x-auto bg-[hsl(222_18%_9%)] text-slate-100 leading-5;
   font-size: 0.9rem;
   line-height: 1.45;
   font-variant-ligatures: none;
@@ -129,15 +120,15 @@ code:not(pre code) {
 }
 
 .mdx-content strong {
-  @apply font-bold text-gray-900 dark:text-gray-100;
+  @apply font-bold text-gray-900 dark:text-[hsl(220_20%_93%)];
 }
 
 .mdx-content em {
-  @apply italic text-gray-900 dark:text-gray-100;
+  @apply italic text-gray-900 dark:text-[hsl(220_20%_93%)];
 }
 
 .mdx-content blockquote {
-  @apply mb-6 border-l-4 border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 pl-4 pr-4 py-4;
+  @apply mb-6 ml-4 border-l-2 border-[hsl(217_90%_70%)] pl-4;
   hanging-punctuation: first;
 }
 

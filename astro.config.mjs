@@ -1,4 +1,4 @@
-import { defineConfig } from "astro/config";
+import { defineConfig, fontProviders } from "astro/config";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
@@ -8,12 +8,24 @@ import remarkGfm from "remark-gfm";
 
 export default defineConfig({
   site: "https://seiya.me",
+  trailingSlash: "never",
   prefetch: true,
+  fonts: [
+    {
+      provider: fontProviders.google(),
+      name: "Source Sans 3",
+      cssVariable: "--font-source-sans",
+      weights: [400, 600, 700],
+      styles: ["normal", "italic"],
+      subsets: ["latin", "latin-ext"],
+      fallbacks: [],
+    },
+  ],
   markdown: {
     syntaxHighlight: false,
     processor: unified({
       remarkPlugins: [remarkGfm],
-      rehypePlugins: [[rehypePrettyCode, { theme: "github-dark" }]],
+      rehypePlugins: [[rehypePrettyCode, { theme: "github-dark", keepBackground: false }]],
     }),
   },
   integrations: [mdx(), react()],

@@ -17,10 +17,10 @@ export async function getStaticPaths() {
 const { post } = Astro.props;
 const { Content } = await render(post);
 
-const ogImageUrl = `https://seiya.me/og/${post.id}`;
+const ogImageUrl = `https://seiya.me/og/${post.id}.png`;
 ---
 
-<BaseLayout title={post.data.title}>
+<BaseLayout title={post.data.title} lang={post.data.lang}>
   <Fragment slot="head">
     <meta property="og:title" content={post.data.title} />
     <meta property="og:type" content="article" />
@@ -45,7 +45,7 @@ const ogImageUrl = `https://seiya.me/og/${post.id}`;
   <article>
     <NavBar />
     <header class="mb-8">
-      <h1 class="text-lg font-sans font-bold md:text-2xl">{post.data.title}</h1>
+      <h1 class="text-3xl font-[-apple-system,BlinkMacSystemFont,'Hiragino_Sans',sans-serif] font-bold">{post.data.title}</h1>
       <p class="text-sm gray-text mt-2">{toISODateString(post.data.date)}</p>
     </header>
     <div class="mdx-content">
